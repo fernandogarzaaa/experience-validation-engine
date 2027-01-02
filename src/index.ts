@@ -28,6 +28,8 @@ export * from "./calibration/index.js";
 export * from "./cognition/index.js";
 // Phase-2: collaborative multi-operator sessions
 export * from "./collaborative/index.js";
+// Event-driven AX-first computer-use engine + persistent terminal + offline benchmarks
+export * from "./computerUse/index.js";
 // Configuration
 export * from "./config/index.js";
 // The dialogue seam: EVE talks to surfaces that answer back (support bots,

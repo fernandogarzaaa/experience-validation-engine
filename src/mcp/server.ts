@@ -11,9 +11,9 @@
  */
 
 import { createRequire } from "node:module";
-
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { registerComputerUseTools } from "./computerUseTools.js";
 
 import {
   type ApplicationMapInput,
@@ -687,6 +687,8 @@ export function createServer(): McpServer {
       }
     },
   );
+
+  registerComputerUseTools(server);
 
   return server;
 }
