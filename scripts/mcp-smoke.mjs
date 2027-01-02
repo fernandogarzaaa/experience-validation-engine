@@ -30,6 +30,10 @@ const EXPECTED = [
   "eve_list_cultures",
   "eve_benchmark",
   "eve_get_report",
+  "eve_ui_audit",
+  "eve_gate",
+  "eve_mcp_eval",
+  "eve_doctor",
 ];
 
 const child = spawn("node", [join(root, "bin", "eve-mcp.js")], {

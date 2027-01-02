@@ -27,10 +27,7 @@ export interface ExperimentVariant {
 }
 
 export type DatasetSplitMethod =
-  | "held-out-users"
-  | "held-out-tasks"
-  | "held-out-interfaces"
-  | "random-split";
+  "held-out-users" | "held-out-tasks" | "held-out-interfaces" | "random-split";
 
 export interface ExperimentDatasetSplit {
   readonly method: DatasetSplitMethod;

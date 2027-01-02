@@ -540,3 +540,181 @@ export type EveBenchInput = z.infer<typeof EveBenchSchema>;
 export type ListInput = z.infer<typeof ListSchema>;
 export type BenchmarkInput = z.infer<typeof BenchmarkSchema>;
 export type GetReportInput = z.infer<typeof GetReportSchema>;
+
+/** `eve_ui_audit` — deterministic UI experience, accessibility, theme & safety invariant audit. */
+export const UiAuditSchema = z
+  .object({
+    target_path: z
+      .string()
+      .min(1)
+      .describe(
+        "Root directory or single UI file to audit (.swift, .tsx, .jsx, .html, .vue, .svelte).",
+      ),
+    platform: z
+      .enum(["auto", "swiftui", "web"])
+      .default("auto")
+      .describe("Target UI platform filter: 'auto', 'swiftui', or 'web'."),
+    include_tests: z
+      .boolean()
+      .default(false)
+      .describe("Include test files in the scan (default false)."),
+    theme_exempt_patterns: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Filename substrings exempted from theme-token rules (default: theme, token, palette, color).",
+      ),
+    parity: z
+      .object({
+        primary_label: z.string().min(1),
+        primary_path: z.string().min(1),
+        secondary_label: z.string().min(1),
+        secondary_path: z.string().min(1),
+        symbol_pattern: z.string().optional(),
+        allow_missing: z.array(z.string()).optional(),
+      })
+      .optional()
+      .describe("Optional cross-platform parity check (e.g. mac vs iphone views/destinations)."),
+    custom_rules: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          pattern: z.string().min(1),
+          flags: z.string().optional(),
+          severity: z.enum(["critical", "major", "minor", "info"]),
+          category: z.enum([
+            "ui.safety-invariant",
+            "ui.accessibility",
+            "ui.theme-consistency",
+            "ui.state-coverage",
+            "ui.platform-parity",
+          ]),
+          title: z.string().min(1),
+          description: z.string().optional(),
+          suggestion: z.string().min(1),
+          extensions: z.array(z.string()).optional(),
+        }),
+      )
+      .optional()
+      .describe("Optional project-specific regex rules."),
+    response_format: z
+      .nativeEnum(ResponseFormat)
+      .default(ResponseFormat.MARKDOWN)
+      .describe(
+        "Output format: 'markdown' report or 'json' structured findings + actionable fixes.",
+      ),
+  })
+  .strict();
+
+const GateThresholdsSchema = z
+  .object({
+    min_score: z.number().min(0).max(100).optional(),
+    max_critical: z.number().int().min(0).optional(),
+    max_major: z.number().int().min(0).optional(),
+    require_goal_achieved: z.boolean().optional(),
+  })
+  .strict();
+
+/** `eve_gate` — run a declarative multi-check experience gate for coding agents and CI. */
+export const ExperienceGateSchema = z
+  .object({
+    fail_fast: z.boolean().default(false).describe("Stop after the first failing check."),
+    thresholds: GateThresholdsSchema.optional().describe(
+      "Default pass/fail thresholds (default: min_score=70, max_critical=0).",
+    ),
+    checks: z
+      .array(
+        z.discriminatedUnion("kind", [
+          z.object({
+            kind: z.literal("ui-audit"),
+            name: z.string().min(1),
+            target_path: z.string().min(1),
+            platform: z.enum(["auto", "swiftui", "web"]).default("auto"),
+            include_tests: z.boolean().default(false),
+            thresholds: GateThresholdsSchema.optional(),
+          }),
+          z.object({
+            kind: z.literal("session"),
+            name: z.string().min(1),
+            url: z.string().min(1),
+            persona: z.string().optional(),
+            goal: z.string().optional(),
+            success_keywords: z.array(z.string()).optional(),
+            max_steps: z.number().int().min(1).max(200).optional(),
+            seed: z.union([z.number(), z.string()]).optional(),
+            thresholds: GateThresholdsSchema.optional(),
+          }),
+          z.object({
+            kind: z.literal("read"),
+            name: z.string().min(1),
+            target: z.string().min(1),
+            persona: z.string().optional(),
+            goal: z.string().optional(),
+            thresholds: GateThresholdsSchema.optional(),
+          }),
+          z.object({
+            kind: z.literal("mcp-eval"),
+            name: z.string().min(1),
+            target: z.string().min(1),
+            fuzz: z.boolean().default(true),
+            seed: z.number().int().optional(),
+            thresholds: GateThresholdsSchema.optional(),
+          }),
+        ]),
+      )
+      .min(1)
+      .describe("Ordered list of experience checks to run."),
+    response_format: z
+      .nativeEnum(ResponseFormat)
+      .default(ResponseFormat.MARKDOWN)
+      .describe("Output format: 'markdown' or 'json'."),
+  })
+  .strict();
+
+/** `eve_mcp_eval` — deterministic MCP server evaluation (schema, conformance, seeded fuzzing). */
+export const McpEvalSchema = z
+  .object({
+    target: z
+      .string()
+      .min(1)
+      .describe("MCP server command (e.g. 'node dist/server.js') or HTTP(S) URL."),
+    fuzz: z
+      .boolean()
+      .default(true)
+      .describe("Run seeded robustness fuzzing against advertised tools (default true)."),
+    seed: z.number().int().optional().describe("Seed for deterministic fuzzing."),
+    max_cases_per_tool: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("Maximum fuzz cases per tool."),
+    timeout_ms: z
+      .number()
+      .int()
+      .min(100)
+      .max(60000)
+      .optional()
+      .describe("Per-call timeout in milliseconds."),
+    response_format: z
+      .nativeEnum(ResponseFormat)
+      .default(ResponseFormat.MARKDOWN)
+      .describe("Output format: 'markdown' or 'json'."),
+  })
+  .strict();
+
+/** `eve_doctor` — check which browser and non-browser surfaces are usable on this machine. */
+export const DoctorSchema = z
+  .object({
+    response_format: z
+      .nativeEnum(ResponseFormat)
+      .default(ResponseFormat.MARKDOWN)
+      .describe("Output format: 'markdown' or 'json'."),
+  })
+  .strict();
+
+export type UiAuditInput = z.infer<typeof UiAuditSchema>;
+export type ExperienceGateInput = z.infer<typeof ExperienceGateSchema>;
+export type McpEvalInput = z.infer<typeof McpEvalSchema>;
+export type DoctorInput = z.infer<typeof DoctorSchema>;

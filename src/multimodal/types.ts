@@ -13,13 +13,7 @@
 import type { Percept } from "../core/types.js";
 
 export type CueKind =
-  | "icon"
-  | "chart"
-  | "media"
-  | "loading"
-  | "toast"
-  | "text-in-image"
-  | "animation";
+  "icon" | "chart" | "media" | "loading" | "toast" | "text-in-image" | "animation";
 
 export interface MultimodalCue {
   readonly kind: CueKind;

@@ -1,0 +1,22 @@
+name: Experience Regression (EVE)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  eve-compare-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run EVE MCP smoke check
+        run: npm run mcp:smoke
+      - name: Run EVE compare_builds regression gate (native fixture)
+        run: node scripts/ci-experience-regression.mjs

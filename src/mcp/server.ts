@@ -24,14 +24,20 @@ import {
   CalibrateSchema,
   type CompareBuildsInput,
   CompareBuildsSchema,
+  type DoctorInput,
+  DoctorSchema,
   type EvaluateConversationInput,
   EvaluateConversationSchema,
   type EveBenchInput,
   EveBenchSchema,
+  type ExperienceGateInput,
+  ExperienceGateSchema,
   type GetReportInput,
   GetReportSchema,
   type ListInput,
   ListSchema,
+  type McpEvalInput,
+  McpEvalSchema,
   type MultimodalScanInput,
   MultimodalScanSchema,
   type ReadArtifactInput,
@@ -43,6 +49,8 @@ import {
   RunUsabilityStudySchema,
   type TwinSessionInput,
   TwinSessionSchema,
+  type UiAuditInput,
+  UiAuditSchema,
 } from "./schemas.js";
 import {
   compareBuilds,
@@ -53,14 +61,18 @@ import {
   runApplicationMap,
   runBenchmark,
   runCalibrate,
+  runDoctorTool,
   runEvaluateConversation,
   runEveBenchTool,
+  runExperienceGateTool,
+  runMcpEvalTool,
   runMultimodalScan,
   runPredictUX,
   runProductReport,
   runReadArtifact,
   runSession,
   runTwinSessionTool,
+  runUiAuditTool,
   runUsabilityStudy,
   runUserStudy,
   ToolInputError,
@@ -86,11 +98,22 @@ function respond(output: ToolOutput, format: ResponseFormat) {
 
 /** Turn any thrown error into an actionable MCP tool error result. */
 function fail(error: unknown) {
-  const message =
-    error instanceof ToolInputError
-      ? error.message
-      : `EVE error: ${error instanceof Error ? error.message : String(error)}`;
-  return { isError: true, content: [{ type: "text" as const, text: message }] };
+  if (error instanceof ToolInputError) {
+    return {
+      isError: true,
+      content: [{ type: "text" as const, text: `[INVALID_INPUT] ${error.message}` }],
+    };
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: `[EXECUTION_ERROR] EVE error: ${detail}. Hint: call eve_doctor to verify local surfaces or check input paths.`,
+      },
+    ],
+  };
 }
 
 export function createServer(): McpServer {
@@ -574,6 +597,97 @@ export function createServer(): McpServer {
     },
   );
 
+  server.registerTool(
+    "eve_ui_audit",
+    {
+      title: "Audit a UI codebase for UX, accessibility, theme & safety invariants",
+      description:
+        "Statically and deterministically audit SwiftUI (.swift) or Web (.tsx/.jsx/.html/.vue/.svelte) " +
+        "UI source trees for approval/destructive button safety (no defaultAction or autoFocus on approvals), " +
+        "Dynamic Type & theme-token compliance, accessibility labels & minimum touch targets, async error/empty " +
+        "state coverage, custom regex rules, and optional cross-platform parity (e.g. Mac vs iPhone). " +
+        "Returns dimension scores, exact file:line findings, and prioritized actionable fixes.",
+      inputSchema: UiAuditSchema.shape,
+      annotations: READ_ONLY,
+    },
+    async (input: UiAuditInput) => {
+      try {
+        return respond(await runUiAuditTool(input), input.response_format);
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "eve_gate",
+    {
+      title: "Run a multi-check EVE experience gate",
+      description:
+        "Execute a declarative suite of EVE experience checks (ui-audit, session, read, mcp-eval) " +
+        "against configurable pass/fail thresholds (min_score, max_critical, max_major, require_goal_achieved) " +
+        "and return a single passed verdict plus deduplicated, severity-ranked actionable fixes for coding agents.",
+      inputSchema: ExperienceGateSchema.shape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (input: ExperienceGateInput) => {
+      try {
+        return respond(await runExperienceGateTool(input), input.response_format);
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "eve_mcp_eval",
+    {
+      title: "Evaluate an MCP server (schema, conformance & seeded fuzzing)",
+      description:
+        "Connect to an MCP server (stdio command or HTTP URL) and run EVE's deterministic tier-1 " +
+        "oracles: tool schema quality, protocol conformance, and seeded adversarial input fuzzing. " +
+        "Returns dimension scores and evidence-backed findings.",
+      inputSchema: McpEvalSchema.shape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (input: McpEvalInput) => {
+      try {
+        return respond(await runMcpEvalTool(input), input.response_format);
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "eve_doctor",
+    {
+      title: "Check local EVE surface readiness",
+      description:
+        "Inspect which browser and non-browser surfaces (Playwright, Puppeteer, Selenium, Rune, " +
+        "CLI, MCP, document, mock) are installed and ready on this machine before running sessions.",
+      inputSchema: DoctorSchema.shape,
+      annotations: READ_ONLY,
+    },
+    async (input: DoctorInput) => {
+      try {
+        return respond(await runDoctorTool(input), input.response_format);
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
   return server;
 }
 
@@ -610,6 +724,10 @@ export function mcpHelpText(): string {
     "  eve_bench                Run the EVE Bench scorecard",
     "  eve_benchmark            Validate EVE against benchmark apps",
     "  eve_get_report           Fetch a finished session report",
+    "  eve_ui_audit             Audit SwiftUI/Web UIs for UX, a11y, theme & safety invariants",
+    "  eve_gate                 Run a multi-check experience gate with actionable fixes",
+    "  eve_mcp_eval             Evaluate an MCP server (schema, conformance, fuzzing)",
+    "  eve_doctor               Check which EVE surfaces are ready on this machine",
     "",
     "Configure your MCP client to launch `eve-mcp` (or `node bin/eve-mcp.js`)",
     "as a stdio server. Nothing is written to stdout except the MCP protocol;",

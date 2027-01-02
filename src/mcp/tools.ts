@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { buildApplicationMap, renderApplicationMapMarkdown } from "../appmap/index.js";
 import { validateBenchmarks } from "../benchmarks/index.js";
 import type { AdapterName, BrowserAdapter } from "../browser/index.js";
-import { createAdapter } from "../browser/index.js";
+import { createAdapter, diagnoseSurfaces, renderDoctor } from "../browser/index.js";
 import type { HumanStudy } from "../calibration/index.js";
 import {
   calibrate,
@@ -36,7 +36,14 @@ import {
 } from "../conversation/index.js";
 import { EveSession, type SessionResult } from "../engine/session.js";
 import { renderEveBenchMarkdown, runEveBench } from "../evebench/index.js";
+import {
+  type GateCheckSpec,
+  type GateThresholds,
+  renderGateMarkdown,
+  runExperienceGate,
+} from "../gate/index.js";
 import { artifactWordCount, readArtifact, renderComprehensionMarkdown } from "../humanity/index.js";
+import { evaluateMcpServer, renderMcpEvalMarkdown } from "../mcpEval/index.js";
 import { FileMemoryStore } from "../memory/longTerm.js";
 import { analyzeMultimodal, renderMultimodalMarkdown } from "../multimodal/index.js";
 import {
@@ -57,19 +64,24 @@ import { renderStudyMarkdown, writeStudyDataset } from "../research/index.js";
 import { moderateStudy, renderModeratedStudyMarkdown } from "../study/index.js";
 import { analyzeTrends, renderTrendReportMarkdown } from "../trends/index.js";
 import { createTwin, FileTwinStore, renderTwinMarkdown, runTwinSession } from "../twins/index.js";
+import { auditUi, renderUiAuditMarkdown } from "../uiAudit/index.js";
 import type {
   ApplicationMapInput,
   BenchmarkInput,
   CalibrateInput,
   CompareBuildsInput,
+  DoctorInput,
   EvaluateConversationInput,
   EveBenchInput,
+  ExperienceGateInput,
   GetReportInput,
+  McpEvalInput,
   MultimodalScanInput,
   ReadArtifactInput,
   RunSessionInput,
   RunUsabilityStudyInput,
   TwinSessionInput,
+  UiAuditInput,
 } from "./schemas.js";
 
 /** Maximum characters returned in a single tool response before truncation. */
@@ -173,8 +185,12 @@ export async function runSession(input: RunSessionInput): Promise<ToolOutput> {
   const persona = resolvePersona(input);
   const culture = resolveCulture(input);
 
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
 
   const policy: DecisionPolicy = input.utility ? new UtilityCognition() : new HeuristicCognition();
 
@@ -548,8 +564,12 @@ export async function runTwinSessionTool(input: TwinSessionInput): Promise<ToolO
     }
   }
 
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   let adapter: BrowserAdapter;
   try {
     adapter = createAdapter(browser as AdapterName, { headless: true });
@@ -585,8 +605,12 @@ export async function runTwinSessionTool(input: TwinSessionInput): Promise<ToolO
  * loading states, toasts, and text-in-images — surfacing unlabeled visuals.
  */
 export async function runMultimodalScan(input: MultimodalScanInput): Promise<ToolOutput> {
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   let adapter: BrowserAdapter;
   try {
     adapter = createAdapter(browser as AdapterName, { headless: true });
@@ -768,8 +792,12 @@ const DEFAULT_EXPLORERS = ["curious-explorer", "power-user", "first-time-user", 
  * hubs, dead-ends, and unexercised affordances.
  */
 export async function runApplicationMap(input: ApplicationMapInput): Promise<ToolOutput> {
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   const pool =
     input.personas.length > 0
       ? input.personas
@@ -906,5 +934,143 @@ export async function getReport(input: GetReportInput): Promise<ToolOutput> {
   return {
     markdown: truncate(content),
     structured: { path, format: input.format, content: truncate(content) },
+  };
+}
+
+/** Audit a UI source tree (SwiftUI or Web) for UX, accessibility, theme, and safety invariants. */
+export async function runUiAuditTool(input: UiAuditInput): Promise<ToolOutput> {
+  const report = await auditUi({
+    targetPath: input.target_path,
+    platform: input.platform,
+    includeTests: input.include_tests,
+    ...(input.theme_exempt_patterns ? { themeExemptPatterns: input.theme_exempt_patterns } : {}),
+    ...(input.custom_rules ? { customRules: input.custom_rules } : {}),
+    ...(input.parity
+      ? {
+          parity: {
+            primaryLabel: input.parity.primary_label,
+            primaryPath: input.parity.primary_path,
+            secondaryLabel: input.parity.secondary_label,
+            secondaryPath: input.parity.secondary_path,
+            ...(input.parity.symbol_pattern ? { symbolPattern: input.parity.symbol_pattern } : {}),
+            ...(input.parity.allow_missing ? { allowMissing: input.parity.allow_missing } : {}),
+          },
+        }
+      : {}),
+  });
+  return {
+    markdown: truncate(renderUiAuditMarkdown(report)),
+    structured: report as unknown as Record<string, unknown>,
+  };
+}
+
+function mapThresholds(t?: {
+  min_score?: number;
+  max_critical?: number;
+  max_major?: number;
+  require_goal_achieved?: boolean;
+}): GateThresholds | undefined {
+  if (!t) return undefined;
+  return {
+    ...(t.min_score !== undefined ? { minScore: t.min_score } : {}),
+    ...(t.max_critical !== undefined ? { maxCritical: t.max_critical } : {}),
+    ...(t.max_major !== undefined ? { maxMajor: t.max_major } : {}),
+    ...(t.require_goal_achieved !== undefined
+      ? { requireGoalAchieved: t.require_goal_achieved }
+      : {}),
+  };
+}
+
+/** Run a declarative multi-check EVE experience gate. */
+export async function runExperienceGateTool(input: ExperienceGateInput): Promise<ToolOutput> {
+  const checks: GateCheckSpec[] = input.checks.map((c) => {
+    const thresholds = mapThresholds(c.thresholds);
+    if (c.kind === "ui-audit") {
+      return {
+        kind: "ui-audit",
+        name: c.name,
+        options: {
+          targetPath: c.target_path,
+          platform: c.platform,
+          includeTests: c.include_tests,
+        },
+        ...(thresholds ? { thresholds } : {}),
+      };
+    }
+    if (c.kind === "read") {
+      return {
+        kind: "read",
+        name: c.name,
+        target: c.target,
+        ...(c.persona ? { persona: c.persona } : {}),
+        ...(c.goal ? { goal: c.goal } : {}),
+        ...(thresholds ? { thresholds } : {}),
+      };
+    }
+    if (c.kind === "mcp-eval") {
+      return {
+        kind: "mcp-eval",
+        name: c.name,
+        target: c.target,
+        fuzz: c.fuzz,
+        ...(c.seed !== undefined ? { seed: c.seed } : {}),
+        ...(thresholds ? { thresholds } : {}),
+      };
+    }
+    return {
+      kind: "session",
+      name: c.name,
+      url: c.url,
+      ...(c.persona ? { persona: c.persona } : {}),
+      ...(c.goal ? { goal: c.goal } : {}),
+      ...(c.success_keywords ? { successKeywords: c.success_keywords } : {}),
+      ...(c.max_steps !== undefined ? { maxSteps: c.max_steps } : {}),
+      ...(c.seed !== undefined ? { seed: c.seed } : {}),
+      ...(thresholds ? { thresholds } : {}),
+    };
+  });
+
+  const thresholds = mapThresholds(input.thresholds);
+  const report = await runExperienceGate({
+    failFast: input.fail_fast,
+    ...(thresholds ? { thresholds } : {}),
+    checks,
+  });
+  return {
+    markdown: truncate(renderGateMarkdown(report)),
+    structured: report as unknown as Record<string, unknown>,
+  };
+}
+
+/** Run EVE's deterministic MCP server evaluation suite (schema, conformance, seeded fuzzing). */
+export async function runMcpEvalTool(input: McpEvalInput): Promise<ToolOutput> {
+  const fuzzOpt =
+    input.fuzz === false
+      ? false
+      : {
+          ...(input.seed !== undefined ? { seed: input.seed } : {}),
+          ...(input.max_cases_per_tool !== undefined
+            ? { maxCasesPerTool: input.max_cases_per_tool }
+            : {}),
+          ...(input.timeout_ms !== undefined ? { timeoutMs: input.timeout_ms } : {}),
+        };
+  const report = await evaluateMcpServer(input.target, { fuzz: fuzzOpt });
+  return {
+    markdown: truncate(renderMcpEvalMarkdown(report)),
+    structured: report as unknown as Record<string, unknown>,
+  };
+}
+
+/** Check which browser and non-browser surfaces are usable on this machine. */
+export async function runDoctorTool(_input: DoctorInput): Promise<ToolOutput> {
+  const reports = await diagnoseSurfaces();
+  const markdown = renderDoctor(reports);
+  return {
+    markdown: truncate(markdown),
+    structured: {
+      surfaces: reports,
+      readyCount: reports.filter((r) => r.status === "ready").length,
+      brokenCount: reports.filter((r) => r.status === "broken").length,
+    },
   };
 }

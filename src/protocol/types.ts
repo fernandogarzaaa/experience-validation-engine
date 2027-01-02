@@ -117,10 +117,7 @@ export interface Experience {
 }
 
 export type MutationKind =
-  | "amend_genome"
-  | "retire_skill"
-  | "reconcile_belief"
-  | "investigate_conflict";
+  "amend_genome" | "retire_skill" | "reconcile_belief" | "investigate_conflict";
 
 export type MutationStatus = "proposed" | "validating" | "accepted" | "rejected";
 

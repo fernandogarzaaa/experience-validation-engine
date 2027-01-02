@@ -96,6 +96,8 @@ export { EveSession } from "./engine/session.js";
 export * from "./evebench/index.js";
 // Phase-2: experience forecasting
 export * from "./forecasting/index.js";
+// Experience gate (multi-check CI & coding-agent gate)
+export * from "./gate/index.js";
 // The humanity seam: EVE reads digital output (documents, decks, analytics,
 // transcripts, payloads) rather than only driving interactive surfaces.
 export * from "./humanity/index.js";
@@ -105,6 +107,8 @@ export * from "./mcpEval/index.js";
 export * from "./memory/index.js";
 // Phase-3: multimodal perception (icons, charts, loading, toasts, motion)
 export * from "./multimodal/index.js";
+// Native macOS (AXUIElement) & iOS (simctl) accessibility backend + offline fixture
+export * from "./native/index.js";
 // Observation
 export * from "./observation/index.js";
 // Phase-2: AI evaluation panel (design critic, moderator, PM, developer)
@@ -164,6 +168,8 @@ export * from "./trace/index.js";
 export * from "./trends/index.js";
 // Phase-3: human digital twins (persistent, evolving user models)
 export * from "./twins/index.js";
+// UI experience & invariant auditor (SwiftUI + Web)
+export * from "./uiAudit/index.js";
 // Vision
 export * from "./vision/index.js";
 // Workflow discovery

@@ -23,14 +23,7 @@
 
 /** How the bytes were encoded — what the reader had to parse. */
 export type ArtifactFormat =
-  | "markdown"
-  | "html"
-  | "slides"
-  | "json"
-  | "yaml"
-  | "csv"
-  | "transcript"
-  | "text";
+  "markdown" | "html" | "slides" | "json" | "yaml" | "csv" | "transcript" | "text";
 
 /**
  * What the artifact *is*, which is what sets the reader's expectations.
