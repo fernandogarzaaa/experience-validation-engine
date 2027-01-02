@@ -41,11 +41,7 @@ export interface ExpectationScore {
 }
 
 export type ExpectationDimension =
-  | "outcome"
-  | "destination"
-  | "latency"
-  | "visual-change"
-  | "feedback";
+  "outcome" | "destination" | "latency" | "visual-change" | "feedback";
 
 const FEEDBACK_RE =
   /\b(saved|sent|success|done|added|created|updated|deleted|removed|confirmed|thank you|welcome|copied|applied|error|failed|invalid|required)\b/i;

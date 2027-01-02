@@ -334,10 +334,7 @@ export interface ConversationalKernelPercept extends KernelPerceptBase {
  * reading position, turn history) is present exactly where it is meaningful.
  */
 export type KernelPercept =
-  | VisualKernelPercept
-  | TextualKernelPercept
-  | DocumentKernelPercept
-  | ConversationalKernelPercept;
+  VisualKernelPercept | TextualKernelPercept | DocumentKernelPercept | ConversationalKernelPercept;
 
 /* ------------------------------------------------------------------ */
 /* Kernel actions                                                      */

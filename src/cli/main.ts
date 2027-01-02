@@ -1,6 +1,8 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
+import YAML from "yaml";
 import { validateBenchmarks } from "../benchmarks/index.js";
 import {
   createAdapter,
@@ -20,6 +22,7 @@ import {
   ScriptedBackend,
 } from "../conversation/index.js";
 import { EveSession, type SessionResult } from "../engine/session.js";
+import { type GateSpec, renderGateMarkdown, runExperienceGate } from "../gate/index.js";
 import {
   artifactWordCount,
   DOC_SCHEME,
@@ -55,6 +58,7 @@ import { writeReports } from "../reporting/index.js";
 import { renderStudyMarkdown, writeStudyDataset } from "../research/index.js";
 import { moderateStudy, renderModeratedStudyMarkdown } from "../study/index.js";
 import { McpAdapter } from "../surface/mcp.js";
+import { auditUi, renderUiAuditMarkdown } from "../uiAudit/index.js";
 
 /**
  * The `eve` CLI.
@@ -75,12 +79,15 @@ Usage:
                               decks, analytics, transcripts, payloads, help
                               screens). Use "-" to read standard input.
   eve study <url> [options]   Run a population usability study (many operators)
+  eve ui-audit <path>         Audit SwiftUI/Web UIs for UX, a11y, theme & safety
+  eve gate <spec.json|yaml>   Run a multi-check experience gate (CI / agent loop)
   eve mcp-eval <target>       Evaluate an MCP server (schema, conformance, fuzzing)
   eve personas                List built-in personas
   eve professions             List professional overlays
   eve cultures                List cultural profiles
   eve benchmark               Validate EVE against known-quality benchmark apps
   eve doctor                  Check which surfaces are usable on this machine
+  eve --version               Print EVE version
   eve --help                  Show this help
 
 `;
@@ -197,6 +204,22 @@ Options for "chat":
   --quiet               Only print the final summary
 
 `;
+const HELP_UI_AUDIT = `Usage: eve ui-audit <path> [options]
+
+Options for "ui-audit":
+  --platform <name>     auto | swiftui | web (default auto)
+  --include-tests       Include test files in the scan
+  --min-score <n>       Fail if overall score is below n (default: 0)
+  --json                Emit machine-readable JSON to stdout
+`;
+
+const HELP_GATE = `Usage: eve gate <spec.json|spec.yaml|-> [options]
+
+Options for "gate":
+  --json                Emit machine-readable JSON to stdout
+  --fail-fast           Stop after the first failing check
+`;
+
 const HELP_MCP_EVAL = `Usage: eve mcp-eval <target> [options]
 
 Options for "mcp-eval":
@@ -214,11 +237,20 @@ const COMMAND_HELP: Record<string, string> = {
   study: HELP_STUDY,
   read: HELP_READ,
   chat: HELP_CHAT,
+  "ui-audit": HELP_UI_AUDIT,
+  gate: HELP_GATE,
   "mcp-eval": HELP_MCP_EVAL,
 };
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
   const [command, ...rest] = argv;
+
+  if (command === "--version" || command === "-v" || command === "version") {
+    const req = createRequire(import.meta.url);
+    const pkg = req("../../package.json") as { version: string };
+    process.stdout.write(`${pkg.version}\n`);
+    return 0;
+  }
 
   if (!command || command === "--help" || command === "-h" || command === "help") {
     process.stdout.write(HELP);
@@ -237,7 +269,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 
   if (command === "personas") {
-    for (const persona of listPersonas()) {
+    const items = listPersonas();
+    if (rest.includes("--json")) {
+      process.stdout.write(
+        `${JSON.stringify(
+          items.map((p) => ({ name: p.name, description: p.description })),
+          null,
+          2,
+        )}\n`,
+      );
+      return 0;
+    }
+    for (const persona of items) {
       process.stdout.write(`${persona.name.padEnd(22)} ${persona.description}\n`);
     }
     return 0;
@@ -261,7 +304,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 
   if (command === "doctor") {
     const reports = await diagnoseSurfaces();
-    process.stdout.write(renderDoctor(reports));
+    if (rest.includes("--json")) {
+      process.stdout.write(`${JSON.stringify({ surfaces: reports }, null, 2)}\n`);
+    } else {
+      process.stdout.write(renderDoctor(reports));
+    }
     // A missing or broken alternative transport is not a failure: Puppeteer and
     // Selenium perceive exactly what the bundled Playwright adapter perceives,
     // so their absence costs the user nothing and must not fail a CI preflight.
@@ -282,6 +329,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 
   if (command === "study") {
     return runStudyCommand(rest);
+  }
+
+  if (command === "ui-audit") {
+    return runUiAuditCommand(rest);
+  }
+
+  if (command === "gate") {
+    return runGateCommand(rest);
   }
 
   if (command === "mcp-eval") {
@@ -1041,4 +1096,96 @@ function parseHeaders(raw: readonly string[]): Record<string, string> {
     headers[entry.slice(0, separator).trim()] = entry.slice(separator + 1).trim();
   }
   return headers;
+}
+
+/** `eve ui-audit` — deterministic SwiftUI/Web UI experience & invariant audit. */
+async function runUiAuditCommand(args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      platform: { type: "string" },
+      "include-tests": { type: "boolean" },
+      "min-score": { type: "string" },
+      json: { type: "boolean" },
+    },
+  });
+
+  const targetPath = positionals[0];
+  if (!targetPath) {
+    process.stderr.write(`"eve ui-audit" requires a target directory or file.\n`);
+    return 2;
+  }
+
+  const platformRaw = values.platform ?? "auto";
+  if (platformRaw !== "auto" && platformRaw !== "swiftui" && platformRaw !== "web") {
+    process.stderr.write(`--platform must be "auto", "swiftui", or "web".\n`);
+    return 2;
+  }
+
+  const minScore = values["min-score"] !== undefined ? Number(values["min-score"]) : 0;
+  const report = await auditUi({
+    targetPath,
+    platform: platformRaw,
+    includeTests: Boolean(values["include-tests"]),
+  });
+
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } else {
+    process.stdout.write(`${renderUiAuditMarkdown(report)}\n`);
+  }
+
+  if (report.counts.critical > 0 || report.overallScore < minScore) {
+    return 1;
+  }
+  return 0;
+}
+
+/** `eve gate` — run a declarative multi-check experience gate from JSON/YAML/stdin. */
+async function runGateCommand(args: readonly string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      json: { type: "boolean" },
+      "fail-fast": { type: "boolean" },
+    },
+  });
+
+  const specPath = positionals[0];
+  if (!specPath) {
+    process.stderr.write(`"eve gate" requires a JSON/YAML spec file path (or "-" for stdin).\n`);
+    return 2;
+  }
+
+  let rawText: string;
+  if (specPath === "-") {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    rawText = Buffer.concat(chunks).toString("utf8");
+  } else {
+    rawText = await readFile(specPath, "utf8");
+  }
+
+  const parsed = YAML.parse(rawText) as GateSpec;
+  if (!parsed || !Array.isArray(parsed.checks) || parsed.checks.length === 0) {
+    process.stderr.write(`Gate spec must contain a non-empty "checks" array.\n`);
+    return 2;
+  }
+
+  const report = await runExperienceGate({
+    ...parsed,
+    ...(values["fail-fast"] ? { failFast: true } : {}),
+  });
+
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } else {
+    process.stdout.write(`${renderGateMarkdown(report)}\n`);
+  }
+
+  return report.passed ? 0 : 1;
 }

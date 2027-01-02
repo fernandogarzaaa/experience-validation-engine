@@ -21,9 +21,7 @@ export type PredictionBasis = "observed-proportion" | "modeled";
 
 /** Whether this estimate can support inference about real users. */
 export type CalibrationStatus =
-  | "uncalibrated-heuristic"
-  | "human-calibrated"
-  | "externally-validated";
+  "uncalibrated-heuristic" | "human-calibrated" | "externally-validated";
 
 export interface UXPredictionItem {
   readonly metric: string;

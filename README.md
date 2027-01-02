@@ -33,6 +33,12 @@ $ eve run https://staging.example.com --persona first-time-user --goal "sign up"
   Reports                  : .eve-output/report.html
 ```
 
+## Agent-first UI Audit & Experience Gate
+
+- **`eve ui-audit <path>` / `eve_ui_audit`** — statically and deterministically audits SwiftUI (`.swift`) and Web (`.tsx/.jsx/.html/.vue/.svelte`) UI trees for approval/destructive button safety (no `.defaultAction` or `autoFocus` on approvals), Dynamic Type & theme-token compliance, accessibility labels & touch target sizing, async error/empty state coverage, custom regex rules, and cross-platform parity (e.g. Mac vs iPhone).
+- **`eve gate <spec.json|yaml>` / `eve_gate`** — runs a declarative multi-check experience gate (`ui-audit`, `session`, `read`, `mcp-eval`) with configurable thresholds (`minScore`, `maxCritical`, `maxMajor`, `requireGoalAchieved`), returning a single pass/fail verdict and deduplicated, severity-ranked `actionableFixes` for coding-agent verify-fix loops.
+- **Full MCP & CLI ergonomics** — 22 MCP tools (including `eve_ui_audit`, `eve_gate`, `eve_mcp_eval`, `eve_doctor`), structured error codes, `--version`, and `--json` output across CLI commands.
+
 ## How it works
 
 Every simulated operator runs the **human loop** — never a script:
