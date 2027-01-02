@@ -96,6 +96,31 @@ export class FixtureNativeTransport implements NativeTransport {
   private readonly values = new Map<string, string>();
   private readonly checked = new Set<string>();
   private target = "native:fixture:heron";
+  private readonly listeners = new Set<
+    (event: import("../computerUse/types.js").AXEvent) => void
+  >();
+
+  subscribe(listener: (event: import("../computerUse/types.js").AXEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(
+    kind: import("../computerUse/types.js").AXEventKind,
+    extra?: { readonly elementId?: string; readonly windowTitle?: string; readonly value?: string },
+  ): void {
+    const event: import("../computerUse/types.js").AXEvent = {
+      kind,
+      timestampMs: Date.now(),
+      target: this.target,
+      ...(extra?.elementId !== undefined ? { elementId: extra.elementId } : {}),
+      ...(extra?.windowTitle !== undefined ? { windowTitle: extra.windowTitle } : {}),
+      ...(extra?.value !== undefined ? { value: extra.value } : {}),
+    };
+    for (const listener of this.listeners) listener(event);
+  }
 
   constructor(private readonly app: NativeFixtureApp = HERON_COMPANION_FIXTURE) {
     this.screenId = app.start;
@@ -153,9 +178,18 @@ export class FixtureNativeTransport implements NativeTransport {
       if (this.checked.has(spec.id)) this.checked.delete(spec.id);
       else this.checked.add(spec.id);
     }
+    this.emit("focus_changed", { elementId: spec.id });
+    if (spec.axRole === "AXCheckBox") {
+      this.emit("value_changed", {
+        elementId: spec.id,
+        value: this.checked.has(spec.id) ? "1" : "0",
+      });
+    }
     if (spec.goto && this.app.screens.some((s) => s.id === spec.goto)) {
       this.screenId = spec.goto;
       this.focusedId = null;
+      const next = this.app.screens.find((s) => s.id === this.screenId);
+      this.emit("window_changed", { windowTitle: next?.windowTitle ?? "" });
     }
   }
 
@@ -166,7 +200,9 @@ export class FixtureNativeTransport implements NativeTransport {
       screen?.elements.find((e) => e.editable);
     if (!target) return;
     const prev = this.values.get(target.id) ?? target.value ?? "";
-    this.values.set(target.id, prev + text);
+    const nextVal = prev + text;
+    this.values.set(target.id, nextVal);
+    this.emit("value_changed", { elementId: target.id, value: nextVal });
   }
 
   async pressKey(key: string): Promise<void> {

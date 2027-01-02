@@ -45,6 +45,10 @@ export interface NativeTransport {
   pressKey(key: string): Promise<void>;
   scroll(deltaY: number): Promise<void>;
   close(): Promise<void>;
+  /** Optional AXObserver event stream (focus, value, window, element changes). */
+  subscribe?(listener: (event: import("../computerUse/types.js").AXEvent) => void): () => void;
+  /** Optional base64 PNG screenshot capture (used only when host explicitly enables vision fallback). */
+  screenshot?(): Promise<string>;
 }
 
 export interface NativeFixtureElement {
