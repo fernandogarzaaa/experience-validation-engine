@@ -1,4 +1,5 @@
 import type { FindingSeverity } from "../core/types.js";
+import type { ScoreUncertainty } from "../scoring/uncertainty.js";
 import type { UiAuditOptions } from "../uiAudit/types.js";
 
 export interface GateThresholds {
@@ -93,6 +94,8 @@ export interface GateReport {
   readonly passedChecks: number;
   readonly failedChecks: number;
   readonly meanScore: number;
+  readonly uncertainty: ScoreUncertainty;
+  readonly reproducibility: { readonly deterministic: boolean; readonly command: string };
   readonly checks: readonly GateCheckResult[];
   readonly actionableFixes: readonly GateActionableFix[];
   readonly durationMs: number;

@@ -185,8 +185,12 @@ export async function runSession(input: RunSessionInput): Promise<ToolOutput> {
   const persona = resolvePersona(input);
   const culture = resolveCulture(input);
 
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
 
   const policy: DecisionPolicy = input.utility ? new UtilityCognition() : new HeuristicCognition();
 
@@ -560,8 +564,12 @@ export async function runTwinSessionTool(input: TwinSessionInput): Promise<ToolO
     }
   }
 
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   let adapter: BrowserAdapter;
   try {
     adapter = createAdapter(browser as AdapterName, { headless: true });
@@ -597,8 +605,12 @@ export async function runTwinSessionTool(input: TwinSessionInput): Promise<ToolO
  * loading states, toasts, and text-in-images — surfacing unlabeled visuals.
  */
 export async function runMultimodalScan(input: MultimodalScanInput): Promise<ToolOutput> {
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   let adapter: BrowserAdapter;
   try {
     adapter = createAdapter(browser as AdapterName, { headless: true });
@@ -780,8 +792,12 @@ const DEFAULT_EXPLORERS = ["curious-explorer", "power-user", "first-time-user", 
  * hubs, dead-ends, and unexercised affordances.
  */
 export async function runApplicationMap(input: ApplicationMapInput): Promise<ToolOutput> {
+  const isNative =
+    input.url.startsWith("native:") ||
+    input.url.startsWith("macos-ax://") ||
+    input.url.startsWith("ios-sim://");
   const isMock = input.url.startsWith("mock:");
-  const browser = input.browser ?? (isMock ? "mock" : "playwright");
+  const browser = input.browser ?? (isNative ? "native" : isMock ? "mock" : "playwright");
   const pool =
     input.personas.length > 0
       ? input.personas

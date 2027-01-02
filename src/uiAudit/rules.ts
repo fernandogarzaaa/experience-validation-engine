@@ -49,8 +49,12 @@ export function analyzeSwiftUiFile(
 
     // 1. Approval / destructive button must NEVER be .defaultAction or auto-focused
     if (/\.keyboardShortcut\s*\(\s*\.defaultAction/.test(line) || /\.focused\s*\(/.test(line)) {
+      const isSafeDismiss =
+        /role\s*:\s*\.cancel\b/.test(line) ||
+        /Button\s*\(\s*"(?:Cancel|Done|Close|Dismiss|Back|OK)"/i.test(line);
       const ctx = windowAround(lines, i, 8, 2);
       if (
+        !isSafeDismiss &&
         /\b(approv\w*|allow\w*|confirm\w*|grant\w*|authorize\w*|accept\w*|permit\w*)\b/i.test(ctx)
       ) {
         const isDefault = /\.keyboardShortcut\s*\(\s*\.defaultAction/.test(line);

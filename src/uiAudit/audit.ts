@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import type { FindingSeverity } from "../core/types.js";
 import { scoreFromFindings } from "../scoring/scorer.js";
+import { computeScoreUncertainty } from "../scoring/uncertainty.js";
 import { analyzeCustomRules, analyzeSwiftUiFile, analyzeWebUiFile } from "./rules.js";
 import {
   type ActionableFix,
@@ -258,6 +259,15 @@ export async function auditUi(options: UiAuditOptions): Promise<UiAuditReport> {
     platform,
     filesScanned: files.length,
     overallScore,
+    uncertainty: computeScoreUncertainty(
+      overallScore,
+      Math.max(1, files.length),
+      "uncalibrated-heuristic",
+    ),
+    reproducibility: {
+      deterministic: true,
+      command: `eve ui-audit ${options.targetPath} --platform ${platform} --json`,
+    },
     counts,
     scores,
     findings,

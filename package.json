@@ -51,7 +51,10 @@
     "cp1:vendor": "node scripts/vendor-protocol.mjs",
     "lint": "biome check src tests examples",
     "lint:fix": "biome check --write src tests examples",
-    "format": "biome format --write src tests examples"
+    "format": "biome format --write src tests examples",
+    "prepare": "npm run build",
+    "postinstall": "node scripts/ensure-dist.mjs",
+    "ci:regression": "node scripts/ci-experience-regression.mjs"
   },
   "publishConfig": {
     "access": "public"

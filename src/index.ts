@@ -107,6 +107,8 @@ export * from "./mcpEval/index.js";
 export * from "./memory/index.js";
 // Phase-3: multimodal perception (icons, charts, loading, toasts, motion)
 export * from "./multimodal/index.js";
+// Native macOS (AXUIElement) & iOS (simctl) accessibility backend + offline fixture
+export * from "./native/index.js";
 // Observation
 export * from "./observation/index.js";
 // Phase-2: AI evaluation panel (design critic, moderator, PM, developer)

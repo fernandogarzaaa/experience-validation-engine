@@ -1,4 +1,5 @@
 import type { FindingSeverity } from "../core/types.js";
+import type { ScoreUncertainty } from "../scoring/uncertainty.js";
 
 /** Dimensions scored by the deterministic UI experience & invariant auditor. */
 export const UI_AUDIT_DIMENSIONS = [
@@ -42,6 +43,7 @@ export interface UiAuditFinding {
   readonly line: number;
   readonly excerpt: string;
   readonly suggestion: string;
+  readonly reproCheck?: string;
 }
 
 export interface UiAuditDimensionScore {
@@ -113,6 +115,8 @@ export interface UiAuditReport {
   readonly platform: "auto" | "swiftui" | "web";
   readonly filesScanned: number;
   readonly overallScore: number;
+  readonly uncertainty: ScoreUncertainty;
+  readonly reproducibility: { readonly deterministic: boolean; readonly command: string };
   readonly counts: {
     readonly critical: number;
     readonly major: number;

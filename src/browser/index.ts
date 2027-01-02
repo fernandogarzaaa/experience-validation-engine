@@ -29,6 +29,7 @@ export type { RuneAdapterOptions } from "./rune.js";
 export { RuneAdapter } from "./rune.js";
 export { SeleniumAdapter } from "./selenium.js";
 
+import { NativeAccessibilityAdapter } from "../native/adapter.js";
 import type { AdapterOptions, BrowserAdapter } from "./adapter.js";
 import { MobileAdapter } from "./mobile.js";
 import { MockAdapter } from "./mock.js";
@@ -37,7 +38,8 @@ import { PuppeteerAdapter } from "./puppeteer.js";
 import { RuneAdapter } from "./rune.js";
 import { SeleniumAdapter } from "./selenium.js";
 
-export type AdapterName = "playwright" | "puppeteer" | "selenium" | "mobile" | "mock" | "rune";
+export type AdapterName =
+  "playwright" | "puppeteer" | "selenium" | "mobile" | "mock" | "rune" | "native";
 
 /** Factory used by the CLI and config loader. */
 export function createAdapter(name: AdapterName, options: AdapterOptions = {}): BrowserAdapter {
@@ -54,6 +56,8 @@ export function createAdapter(name: AdapterName, options: AdapterOptions = {}): 
       return new MockAdapter();
     case "rune":
       return new RuneAdapter(options);
+    case "native":
+      return new NativeAccessibilityAdapter();
     default: {
       const exhaustive: never = name;
       throw new Error(`Unknown adapter "${String(exhaustive)}"`);

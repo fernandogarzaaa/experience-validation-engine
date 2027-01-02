@@ -5,6 +5,7 @@ import { EveSession } from "../engine/session.js";
 import { readArtifact } from "../humanity/index.js";
 import { evaluateMcpServer } from "../mcpEval/index.js";
 import { getPersona } from "../personas/index.js";
+import { computeScoreUncertainty } from "../scoring/uncertainty.js";
 import { auditUi } from "../uiAudit/index.js";
 import type {
   GateActionableFix,
@@ -179,7 +180,14 @@ async function runSingleCheck(
 
   // Session check
   const persona = getPersona(check.persona ?? "first-time-user");
-  const backend = check.url.startsWith("mock:") ? "mock" : "playwright";
+  const backend =
+    check.url.startsWith("native:") ||
+    check.url.startsWith("macos-ax://") ||
+    check.url.startsWith("ios-sim://")
+      ? "native"
+      : check.url.startsWith("mock:")
+        ? "mock"
+        : "playwright";
   const adapter = await createAdapter(backend, { headless: true });
   const session = new EveSession({
     adapter,
@@ -277,6 +285,12 @@ export async function runExperienceGate(spec: GateSpec): Promise<GateReport> {
     passedChecks,
     failedChecks,
     meanScore,
+    uncertainty: computeScoreUncertainty(
+      meanScore,
+      Math.max(1, checks.length),
+      "uncalibrated-heuristic",
+    ),
+    reproducibility: { deterministic: true, command: "eve gate <spec.json> --json" },
     checks,
     actionableFixes,
     durationMs: Date.now() - started,
